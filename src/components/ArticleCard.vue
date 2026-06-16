@@ -2,6 +2,7 @@
 import { CalendarDays, Eye, MessageCircle } from 'lucide-vue-next';
 
 import type { ArticleListItem } from '@/types/blog';
+import { articleImageSrc, useArticleImageFallback } from '@/utils/imageFallback';
 
 defineProps<{
   article: ArticleListItem;
@@ -11,7 +12,7 @@ defineProps<{
 <template>
   <article class="article-card">
     <RouterLink :to="{ name: 'article-detail', params: { id: article.id } }" class="article-cover">
-      <img :src="article.coverImage" :alt="article.title" />
+      <img :src="articleImageSrc(article.coverImage)" :alt="article.title" @error="useArticleImageFallback" />
     </RouterLink>
     <div class="article-card-body">
       <div class="meta-row">

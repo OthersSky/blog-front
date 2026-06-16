@@ -1,14 +1,29 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, onMounted } from 'vue';
 
+import ErrorState from '@/components/ErrorState.vue';
+import { useAsyncState } from '@/composables/useAsyncState';
 import { getProfile } from '@/services/blogService';
+import type { BlogProfile } from '@/types/blog';
+import { avatarImageSrc, useAvatarImageFallback } from '@/utils/imageFallback';
 
-const profile = computed(() => getProfile());
+const {
+  data: profileData,
+  error,
+  retry,
+} = useAsyncState<BlogProfile | null>(() => getProfile(), null);
+
+const profile = computed(() => profileData.value);
+
+onMounted(() => {
+  void retry();
+});
 </script>
 
 <template>
-  <section class="about-page">
-    <img :src="profile.avatar" :alt="profile.nickname" />
+  <ErrorState v-if="error" :message="error" @retry="retry" />
+  <section v-else-if="profile" class="about-page">
+    <img :src="avatarImageSrc(profile.avatar)" :alt="profile.nickname" @error="useAvatarImageFallback" />
     <div>
       <p class="eyebrow">关于我</p>
       <h1>{{ profile.nickname }}</h1>

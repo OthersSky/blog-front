@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Download, Edit, Plus, Search, Trash2 } from 'lucide-vue-next';
-import { computed, reactive, ref } from 'vue';
+import { onMounted, reactive, ref, watch } from 'vue';
 
 import {
   createArticle,
@@ -11,29 +11,50 @@ import {
   updateArticle,
 } from '@/services/blogService';
 import { exportArticleToMarkdown, importMarkdownFile } from '@/services/markdownService';
-import type { Article, ArticleInput, ArticleStatus } from '@/types/blog';
+import type { Article, ArticleInput, ArticleStatus, BlogCategory, BlogTag } from '@/types/blog';
 
 const filters = reactive({ keyword: '', categoryId: 0, status: 'all' as ArticleStatus | 'all' });
-const refreshKey = ref(0);
 const editingId = ref<number | null>(null);
 const message = ref('');
-const categories = computed(() => listCategories());
-const tags = computed(() => listTags());
-const articles = computed(() => {
-  Number(refreshKey.value);
-  return listAdminArticles({
+const loading = ref(false);
+const error = ref('');
+const categories = ref<BlogCategory[]>([]);
+const tags = ref<BlogTag[]>([]);
+const articles = ref<Article[]>([]);
+
+async function loadArticles() {
+  const result = await listAdminArticles({
     pageSize: 100,
     keyword: filters.keyword,
     categoryId: filters.categoryId || undefined,
     status: filters.status,
-  }).items;
-});
+  });
+  articles.value = result.items;
+}
+
+async function loadAdminData() {
+  loading.value = true;
+  error.value = '';
+  try {
+    const [categoryResult, tagResult] = await Promise.all([listCategories(), listTags()]);
+    categories.value = categoryResult;
+    tags.value = tagResult;
+    await loadArticles();
+    if (!editingId.value && !categories.value.some((category) => category.id === form.categoryId)) {
+      form.categoryId = categories.value[0]?.id ?? 1;
+    }
+  } catch (caught) {
+    error.value = caught instanceof Error ? caught.message : '文章数据加载失败，请稍后重试。';
+  } finally {
+    loading.value = false;
+  }
+}
 
 const blankForm = (): ArticleInput => ({
   title: '',
   summary: '',
   content: '',
-  coverImage: 'https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=1200&q=80',
+  coverImage: '/images/cover-frontend.svg',
   categoryId: categories.value[0]?.id ?? 1,
   tags: [],
   status: 'published',
@@ -65,7 +86,7 @@ function editArticle(article: Article) {
   });
 }
 
-function saveArticle() {
+async function saveArticle() {
   message.value = '';
   if (!form.title.trim() || !form.summary.trim() || !form.content.trim()) {
     message.value = '标题、摘要和内容不能为空。';
@@ -75,20 +96,29 @@ function saveArticle() {
     .split(',')
     .map((tag) => tag.trim())
     .filter(Boolean);
-  if (editingId.value) {
-    updateArticle(editingId.value, form);
-    message.value = '文章已更新。';
-  } else {
-    createArticle(form);
-    message.value = '文章已新增。';
+  try {
+    if (editingId.value) {
+      await updateArticle(editingId.value, form);
+      message.value = '文章已更新。';
+    } else {
+      await createArticle(form);
+      message.value = '文章已新增。';
+    }
+    resetForm();
+    await loadAdminData();
+  } catch (caught) {
+    message.value = caught instanceof Error ? caught.message : '文章保存失败，请稍后重试。';
   }
-  refreshKey.value += 1;
-  resetForm();
 }
 
-function removeArticle(id: number) {
-  deleteArticle(id);
-  refreshKey.value += 1;
+async function removeArticle(id: number) {
+  message.value = '';
+  try {
+    await deleteArticle(id);
+    await loadAdminData();
+  } catch (caught) {
+    message.value = caught instanceof Error ? caught.message : '文章删除失败，请稍后重试。';
+  }
 }
 
 async function handleMarkdownUpload(event: Event) {
@@ -107,6 +137,20 @@ async function handleMarkdownUpload(event: Event) {
 }
 
 resetForm();
+
+onMounted(() => {
+  void loadAdminData();
+});
+
+watch(
+  filters,
+  () => {
+    void loadArticles().catch((caught) => {
+      error.value = caught instanceof Error ? caught.message : '文章数据加载失败，请稍后重试。';
+    });
+  },
+  { deep: true },
+);
 </script>
 
 <template>
@@ -167,7 +211,7 @@ resetForm();
       </label>
       <label class="full-field">
         封面图
-        <input v-model="form.coverImage" type="url" />
+        <input v-model="form.coverImage" type="text" placeholder="/images/cover-frontend.svg" />
       </label>
       <label class="full-field">
         摘要
@@ -192,7 +236,12 @@ resetForm();
       </div>
     </form>
 
-    <div class="table-wrap">
+    <div v-if="error" class="empty-state" role="alert">
+      <h2>加载失败</h2>
+      <p>{{ error }}</p>
+      <button class="button secondary" type="button" @click="loadAdminData">重试</button>
+    </div>
+    <div v-else-if="!loading" class="table-wrap">
       <table>
         <thead>
           <tr>

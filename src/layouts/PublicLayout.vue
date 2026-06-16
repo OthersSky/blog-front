@@ -4,6 +4,7 @@ import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { listArticles, listCategories, listTags } from '@/services/blogService';
+import type { ArticleListItem, BlogCategory, BlogTag } from '@/types/blog';
 
 const route = useRoute();
 const router = useRouter();
@@ -15,9 +16,9 @@ const openFilter = ref<NavFilter | null>(null);
 const lockedFilter = ref<NavFilter | null>(null);
 const themeMode = ref<ThemeMode>('light');
 let closeFilterTimer: number | undefined;
-const articles = computed(() => listArticles({ pageSize: 1000 }).items);
-const categories = computed(() => listCategories());
-const tags = computed(() => listTags());
+const articles = ref<ArticleListItem[]>([]);
+const categories = ref<BlogCategory[]>([]);
+const tags = ref<BlogTag[]>([]);
 const selectedCategoryId = computed(() => Number(route.query.categoryId) || undefined);
 const selectedTags = computed(() => parseTagQuery(route.query.tag));
 const selectedYear = computed(() => String(route.query.year ?? ''));
@@ -115,10 +116,22 @@ function toggleTheme() {
   applyTheme(isDarkTheme.value ? 'light' : 'dark');
 }
 
+async function loadNavData() {
+  const [articleResult, categoryResult, tagResult] = await Promise.all([listArticles({ pageSize: 1000 }), listCategories(), listTags()]);
+  articles.value = articleResult.items;
+  categories.value = categoryResult;
+  tags.value = tagResult;
+}
+
 onMounted(() => {
   const savedTheme = localStorage.getItem('blog-theme');
   const preferredTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   applyTheme(savedTheme === 'dark' || savedTheme === 'light' ? savedTheme : preferredTheme);
+  void loadNavData().catch(() => {
+    articles.value = [];
+    categories.value = [];
+    tags.value = [];
+  });
 });
 </script>
 
@@ -127,7 +140,7 @@ onMounted(() => {
     <header class="public-header">
       <RouterLink class="brand" :to="{ name: 'home' }">
         <BookOpen :size="24" aria-hidden="true" />
-        <span>林舟博客</span>
+        <span>Outcast's Blog</span>
       </RouterLink>
       <nav class="public-nav" aria-label="前台导航">
         <RouterLink :to="{ name: 'home' }">首页</RouterLink>

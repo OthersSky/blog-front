@@ -1,29 +1,65 @@
 <script setup lang="ts">
 import { Trash2 } from 'lucide-vue-next';
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 
-import { deleteComment, getArticle, listComments, updateCommentStatus } from '@/services/blogService';
-import type { CommentStatus } from '@/types/blog';
+import ErrorState from '@/components/ErrorState.vue';
+import { useAsyncState } from '@/composables/useAsyncState';
+import { deleteComment, listAdminArticles, listComments, updateCommentStatus } from '@/services/blogService';
+import type { BlogComment, CommentStatus } from '@/types/blog';
 
-const refreshKey = ref(0);
-const comments = computed(() => {
-  Number(refreshKey.value);
-  return listComments();
+interface CommentsData {
+  comments: BlogComment[];
+  articleTitles: Map<number, string>;
+}
+
+const message = ref('');
+const {
+  data,
+  loading,
+  error,
+  retry,
+} = useAsyncState<CommentsData>(loadComments, {
+  comments: [],
+  articleTitles: new Map<number, string>(),
 });
 
+const comments = computed(() => data.value.comments);
+
 function articleTitle(articleId: number) {
-  return getArticle(articleId)?.title ?? '文章已删除';
+  return data.value.articleTitles.get(articleId) ?? '文章已删除';
 }
 
-function changeStatus(id: number, status: CommentStatus) {
-  updateCommentStatus(id, status);
-  refreshKey.value += 1;
+async function loadComments(): Promise<CommentsData> {
+  const [commentResult, articleResult] = await Promise.all([listComments(), listAdminArticles({ pageSize: 1000, status: 'all' })]);
+  return {
+    comments: commentResult,
+    articleTitles: new Map(articleResult.items.map((article) => [article.id, article.title])),
+  };
 }
 
-function remove(id: number) {
-  deleteComment(id);
-  refreshKey.value += 1;
+async function changeStatus(id: number, status: CommentStatus) {
+  message.value = '';
+  try {
+    await updateCommentStatus(id, status);
+    await retry();
+  } catch (caught) {
+    message.value = caught instanceof Error ? caught.message : '评论状态更新失败，请稍后重试。';
+  }
 }
+
+async function remove(id: number) {
+  message.value = '';
+  try {
+    await deleteComment(id);
+    await retry();
+  } catch (caught) {
+    message.value = caught instanceof Error ? caught.message : '评论删除失败，请稍后重试。';
+  }
+}
+
+onMounted(() => {
+  void retry();
+});
 </script>
 
 <template>
@@ -32,7 +68,9 @@ function remove(id: number) {
       <h1>评论管理</h1>
       <p>审核、隐藏或删除用户评论。</p>
     </div>
-    <div class="table-wrap">
+    <p v-if="message" class="form-message">{{ message }}</p>
+    <ErrorState v-if="error" :message="error" @retry="retry" />
+    <div v-else-if="!loading" class="table-wrap">
       <table>
         <thead><tr><th>评论用户</th><th>评论内容</th><th>所属文章</th><th>状态</th><th>操作</th></tr></thead>
         <tbody>

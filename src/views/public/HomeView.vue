@@ -1,28 +1,71 @@
 <script setup lang="ts">
 import { CalendarDays, ChevronRight, Eye, MessageCircle } from 'lucide-vue-next';
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 import { useRoute } from 'vue-router';
 
+import ErrorState from '@/components/ErrorState.vue';
+import { useAsyncState } from '@/composables/useAsyncState';
 import { getProfile, listArticles, listCategories, listTags } from '@/services/blogService';
+import type { ArticleListItem, BlogCategory, BlogProfile, BlogTag } from '@/types/blog';
+import { articleImageSrc, avatarImageSrc, useArticleImageFallback, useAvatarImageFallback } from '@/utils/imageFallback';
 
 const route = useRoute();
 const selectedCategoryId = computed(() => Number(route.query.categoryId) || undefined);
 const selectedTags = computed(() => parseTagQuery(route.query.tag));
 const selectedYear = computed(() => String(route.query.year ?? ''));
 const keyword = computed(() => String(route.query.q ?? '').trim());
-const allPublished = computed(() => listArticles({ pageSize: 1000 }).items);
-const categories = computed(() => listCategories());
-const tags = computed(() => listTags());
-const profile = computed(() => getProfile());
-const filteredArticles = computed(() =>
-  listArticles({
+
+interface HomeData {
+  allPublished: ArticleListItem[];
+  filteredArticles: ArticleListItem[];
+  categories: BlogCategory[];
+  tags: BlogTag[];
+  profile: BlogProfile | null;
+}
+
+const {
+  data: homeData,
+  loading,
+  error,
+  retry,
+} = useAsyncState<HomeData>(loadHomeData, {
+  allPublished: [],
+  filteredArticles: [],
+  categories: [],
+  tags: [],
+  profile: null,
+});
+
+const allPublished = computed(() => homeData.value.allPublished);
+const categories = computed(() => homeData.value.categories);
+const tags = computed(() => homeData.value.tags);
+const profile = computed(() => homeData.value.profile);
+const filteredArticles = computed(() => homeData.value.filteredArticles);
+
+async function loadHomeData(): Promise<HomeData> {
+  const [allArticleResult, filteredArticleResult, categoryResult, tagResult, profileResult] = await Promise.all([
+    listArticles({ pageSize: 1000 }),
+    listArticles({
     pageSize: 1000,
     categoryId: selectedCategoryId.value,
     tag: selectedTags.value.length ? selectedTags.value : undefined,
     year: selectedYear.value || undefined,
     keyword: keyword.value || undefined,
-  }).items,
-);
+    }),
+    listCategories(),
+    listTags(),
+    getProfile(),
+  ]);
+
+  return {
+    allPublished: allArticleResult.items,
+    filteredArticles: filteredArticleResult.items,
+    categories: categoryResult,
+    tags: tagResult,
+    profile: profileResult,
+  };
+}
+
 const archiveYears = computed(() => {
   const counts = new Map<string, number>();
   for (const article of allPublished.value) {
@@ -57,10 +100,19 @@ function tagQuery(tag: string) {
 
   return homeQuery({ tag: nextTags.length ? nextTags.join(',') : undefined });
 }
+
+watch(
+  () => route.query,
+  () => {
+    void retry();
+  },
+  { immediate: true },
+);
 </script>
 
 <template>
-  <section class="single-home">
+  <ErrorState v-if="error" :message="error" @retry="retry" />
+  <section v-else-if="!loading" class="single-home">
     <aside class="single-left">
       <section class="panel filter-panel category-filter">
         <RouterLink :to="homeQuery({ categoryId: undefined })" :class="{ active: !selectedCategoryId }" class="count-row">
@@ -107,7 +159,7 @@ function tagQuery(tag: string) {
               </div>
             </div>
           </div>
-          <img :src="article.coverImage" :alt="article.title" />
+          <img :src="articleImageSrc(article.coverImage)" :alt="article.title" @error="useArticleImageFallback" />
         </RouterLink>
         <div v-if="!filteredArticles.length" class="empty-state">
           <h2>没有匹配文章</h2>
@@ -117,8 +169,8 @@ function tagQuery(tag: string) {
     </section>
 
     <aside class="single-right">
-      <section class="profile-panel compact-profile">
-        <img :src="profile.avatar" :alt="profile.nickname" />
+      <section v-if="profile" class="profile-panel compact-profile">
+        <img :src="avatarImageSrc(profile.avatar)" :alt="profile.nickname" @error="useAvatarImageFallback" />
         <strong>ID: blogger</strong>
         <p>{{ profile.bio }}</p>
         <dl class="profile-stats">

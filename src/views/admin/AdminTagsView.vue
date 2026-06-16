@@ -1,29 +1,37 @@
 <script setup lang="ts">
 import { Edit, Plus, Trash2 } from 'lucide-vue-next';
-import { computed, ref } from 'vue';
+import { onMounted, ref } from 'vue';
 
+import ErrorState from '@/components/ErrorState.vue';
+import { useAsyncState } from '@/composables/useAsyncState';
 import { createTag, deleteTag, listTags, updateTag } from '@/services/blogService';
+import type { BlogTag } from '@/types/blog';
 
-const refreshKey = ref(0);
 const editingId = ref<number | null>(null);
 const name = ref('');
 const message = ref('');
-const tags = computed(() => {
-  Number(refreshKey.value);
-  return listTags();
-});
+const {
+  data: tags,
+  loading,
+  error,
+  retry,
+} = useAsyncState<BlogTag[]>(() => listTags(), []);
 
-function save() {
+async function save() {
   message.value = '';
   if (!name.value.trim()) {
     message.value = '标签名称不能为空。';
     return;
   }
-  if (editingId.value) updateTag(editingId.value, name.value);
-  else createTag(name.value);
-  editingId.value = null;
-  name.value = '';
-  refreshKey.value += 1;
+  try {
+    if (editingId.value) await updateTag(editingId.value, name.value);
+    else await createTag(name.value);
+    editingId.value = null;
+    name.value = '';
+    await retry();
+  } catch (caught) {
+    message.value = caught instanceof Error ? caught.message : '标签保存失败，请稍后重试。';
+  }
 }
 
 function edit(tag: { id: number; name: string }) {
@@ -31,10 +39,18 @@ function edit(tag: { id: number; name: string }) {
   name.value = tag.name;
 }
 
-function remove(id: number) {
-  deleteTag(id);
-  refreshKey.value += 1;
+async function remove(id: number) {
+  try {
+    await deleteTag(id);
+    await retry();
+  } catch (caught) {
+    message.value = caught instanceof Error ? caught.message : '标签删除失败，请稍后重试。';
+  }
 }
+
+onMounted(() => {
+  void retry();
+});
 </script>
 
 <template>
@@ -55,7 +71,8 @@ function remove(id: number) {
       </button>
       <p v-if="message" class="form-message">{{ message }}</p>
     </form>
-    <div class="table-wrap">
+    <ErrorState v-if="error" :message="error" @retry="retry" />
+    <div v-else-if="!loading" class="table-wrap">
       <table>
         <thead><tr><th>名称</th><th>文章数</th><th>操作</th></tr></thead>
         <tbody>

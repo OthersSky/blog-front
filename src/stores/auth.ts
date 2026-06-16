@@ -10,8 +10,8 @@ export const useAuthStore = defineStore('auth', {
     isAuthenticated: (state) => Boolean(state.token),
   },
   actions: {
-    login(username: string, password: string) {
-      const token = adminLogin(username, password);
+    async login(username: string, password: string) {
+      const token = await adminLogin(username, password);
       this.token = token ?? null;
       return Boolean(token);
     },

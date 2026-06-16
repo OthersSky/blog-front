@@ -22,10 +22,19 @@ interface BlogDb {
 
 const STORAGE_KEY = 'personal-blog-mvp-db';
 const TOKEN_KEY = 'personal-blog-admin-token';
+const LOCAL_AVATAR = '/images/avatar.svg';
+const LOCAL_COVERS = ['/images/cover-frontend.svg', '/images/cover-backend.svg', '/images/cover-database.svg', '/images/cover-admin.svg'];
+const REMOTE_IMAGE_MIGRATIONS = new Map([
+  ['https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=240&q=80', LOCAL_AVATAR],
+  ['https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=1200&q=80', LOCAL_COVERS[0]],
+  ['https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=1200&q=80', LOCAL_COVERS[1]],
+  ['https://images.unsplash.com/photo-1544383835-bda2bc66a55d?auto=format&fit=crop&w=1200&q=80', LOCAL_COVERS[2]],
+  ['https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=1200&q=80', LOCAL_COVERS[3]],
+]);
 
 const defaultProfile: BlogProfile = {
   nickname: '林舟',
-  avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=240&q=80',
+  avatar: LOCAL_AVATAR,
   bio: '记录前端开发、后端实践和个人项目复盘的个人博客。',
   email: 'linzhou@example.com',
   location: '杭州',
@@ -55,7 +64,7 @@ const seedArticles: Article[] = [
     summary: '从导航、最新文章、推荐文章和个人信息几个区域，梳理一个阅读型首页的布局方式。',
     content:
       '## 首页内容层级\n\n博客首页不需要堆满装饰。更重要的是让访问者快速看到站点定位、最新内容和可继续探索的入口。\n\n- 导航保持精简\n- 文章流突出标题和摘要\n- 分类、标签和归档用于筛选\n\n> 移动端保持单列阅读体验。',
-    coverImage: 'https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=1200&q=80',
+    coverImage: LOCAL_COVERS[0],
     categoryId: 1,
     categoryName: '前端开发',
     tags: ['Vue', '阅读体验'],
@@ -70,7 +79,7 @@ const seedArticles: Article[] = [
     summary: '围绕文章、分类、标签和评论资源，整理 RESTful API 的命名与状态变更方式。',
     content:
       '## REST 命名原则\n\n接口命名应优先表达资源，而不是页面。\n\n1. 文章列表、分类筛选、标签筛选和搜索结果复用同一个列表接口。\n2. 使用 query 参数描述过滤条件。\n3. 后台状态变更使用资源子路径保持语义明确。\n\n```ts\nGET /api/articles?categoryId=1&tagId=2\n```',
-    coverImage: 'https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=1200&q=80',
+    coverImage: LOCAL_COVERS[1],
     categoryId: 2,
     categoryName: '后端开发',
     tags: ['Spring Boot', 'TypeScript'],
@@ -85,7 +94,7 @@ const seedArticles: Article[] = [
     summary: '用用户、文章、分类、标签和评论几个核心实体支撑个人博客 MVP。',
     content:
       '## 核心实体\n\n个人博客的数据模型可以保持克制：文章属于一个分类，可以关联多个标签；评论属于文章；管理员资料用于后台登录和关于我展示。\n\n---\n\n先让核心关系清楚，再考虑点赞、收藏和统计。',
-    coverImage: 'https://images.unsplash.com/photo-1544383835-bda2bc66a55d?auto=format&fit=crop&w=1200&q=80',
+    coverImage: LOCAL_COVERS[2],
     categoryId: 3,
     categoryName: '项目总结',
     tags: ['MySQL', '课程设计'],
@@ -100,7 +109,7 @@ const seedArticles: Article[] = [
     summary: '管理端页面应优先保证扫描、筛选和常用操作，而不是做成营销式页面。',
     content:
       '## 表格管理细节\n\n后台表格需要清晰的状态、操作按钮和筛选入口。\n\n- 删除、审核、发布状态等动作要给出明确反馈。\n- 移动端不必强行压缩所有列。\n- 可以允许横向滚动或改成卡片列表。',
-    coverImage: 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=1200&q=80',
+    coverImage: LOCAL_COVERS[3],
     categoryId: 1,
     categoryName: '前端开发',
     tags: ['Vue', 'TypeScript'],
@@ -178,11 +187,27 @@ function readDb(): BlogDb {
     writeDb(seeded);
     return seeded;
   }
-  return recalcCounts(JSON.parse(stored) as BlogDb);
+  return normalizeLocalImages(recalcCounts(JSON.parse(stored) as BlogDb));
 }
 
 function writeDb(db: BlogDb): void {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(recalcCounts(db)));
+}
+
+function normalizeLocalImages(db: BlogDb): BlogDb {
+  const normalized = {
+    ...db,
+    profile: {
+      ...db.profile,
+      avatar: REMOTE_IMAGE_MIGRATIONS.get(db.profile.avatar) ?? db.profile.avatar,
+    },
+    articles: db.articles.map((article, index) => ({
+      ...article,
+      coverImage: (REMOTE_IMAGE_MIGRATIONS.get(article.coverImage) ?? article.coverImage) || LOCAL_COVERS[index % LOCAL_COVERS.length],
+    })),
+  };
+  writeDb(normalized);
+  return normalized;
 }
 
 function toListItem(article: Article): ArticleListItem {

@@ -1,23 +1,52 @@
 <script setup lang="ts">
-import { computed, ref, watchEffect } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import ArticleCard from '@/components/ArticleCard.vue';
+import ErrorState from '@/components/ErrorState.vue';
 import EmptyState from '@/components/EmptyState.vue';
+import { useAsyncState } from '@/composables/useAsyncState';
 import { listArticles, listCategories } from '@/services/blogService';
+import type { ArticleListItem, BlogCategory } from '@/types/blog';
 
 const route = useRoute();
 const router = useRouter();
-const categories = computed(() => listCategories());
 const selectedId = ref<number | undefined>();
 
-watchEffect(() => {
-  const queryId = Number(route.query.categoryId);
-  selectedId.value = Number.isFinite(queryId) && queryId > 0 ? queryId : categories.value[0]?.id;
+interface CategoryPageData {
+  categories: BlogCategory[];
+  articles: ArticleListItem[];
+}
+
+const {
+  data: pageData,
+  loading,
+  error,
+  retry,
+} = useAsyncState<CategoryPageData>(loadCategoryPage, {
+  categories: [],
+  articles: [],
 });
 
-const articles = computed(() => listArticles({ categoryId: selectedId.value, pageSize: 20 }).items);
+const categories = computed(() => pageData.value.categories);
+const articles = computed(() => pageData.value.articles);
 const selectedCategory = computed(() => categories.value.find((category) => category.id === selectedId.value));
+
+async function loadCategoryPage(): Promise<CategoryPageData> {
+  const categoryResult = await listCategories();
+  const queryId = Number(route.query.categoryId);
+  selectedId.value = Number.isFinite(queryId) && queryId > 0 ? queryId : categoryResult[0]?.id;
+  const articleResult = await listArticles({ categoryId: selectedId.value, pageSize: 20 });
+  return { categories: categoryResult, articles: articleResult.items };
+}
+
+watch(
+  () => route.query.categoryId,
+  () => {
+    void retry();
+  },
+  { immediate: true },
+);
 
 function chooseCategory(id: number) {
   router.push({ name: 'categories', query: { categoryId: id } });
@@ -30,7 +59,8 @@ function chooseCategory(id: number) {
     <h1>按分类筛选文章</h1>
   </section>
 
-  <div class="category-layout">
+  <ErrorState v-if="error" :message="error" @retry="retry" />
+  <div v-else-if="!loading" class="category-layout">
     <aside class="category-list">
       <button
         v-for="category in categories"
