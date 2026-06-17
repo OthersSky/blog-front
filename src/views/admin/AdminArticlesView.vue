@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Download, Edit, Plus, Search, Trash2 } from 'lucide-vue-next';
+import { Download, Edit, Plus, Search, Trash2, Upload } from 'lucide-vue-next';
 import { onMounted, reactive, ref, watch } from 'vue';
 
 import {
@@ -9,6 +9,7 @@ import {
   listCategories,
   listTags,
   updateArticle,
+  uploadAsset,
 } from '@/services/blogService';
 import { exportArticleToMarkdown, importMarkdownFile } from '@/services/markdownService';
 import type { Article, ArticleInput, ArticleStatus, BlogCategory, BlogTag } from '@/types/blog';
@@ -21,6 +22,8 @@ const error = ref('');
 const categories = ref<BlogCategory[]>([]);
 const tags = ref<BlogTag[]>([]);
 const articles = ref<Article[]>([]);
+const coverInput = ref<HTMLInputElement | null>(null);
+const coverUploading = ref(false);
 
 async function loadArticles() {
   const result = await listAdminArticles({
@@ -136,6 +139,35 @@ async function handleMarkdownUpload(event: Event) {
   }
 }
 
+function chooseCoverFile() {
+  coverInput.value?.click();
+}
+
+async function handleCoverUpload(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
+
+  if (!file.type.startsWith('image/')) {
+    message.value = '请选择图片文件。';
+    input.value = '';
+    return;
+  }
+
+  coverUploading.value = true;
+  message.value = '';
+  try {
+    const asset = await uploadAsset(file, 'covers');
+    form.coverImage = asset.url;
+    message.value = '封面图片已上传。';
+  } catch (caught) {
+    message.value = caught instanceof Error ? caught.message : '封面图片上传失败，请稍后重试。';
+  } finally {
+    coverUploading.value = false;
+    input.value = '';
+  }
+}
+
 resetForm();
 
 onMounted(() => {
@@ -210,8 +242,16 @@ watch(
         </select>
       </label>
       <label class="full-field">
-        封面图
-        <input v-model="form.coverImage" type="text" placeholder="/images/cover-frontend.svg" />
+        封面图片
+        <div class="cover-upload-row">
+          <button class="button secondary" type="button" :disabled="coverUploading" @click="chooseCoverFile">
+            <Upload :size="16" aria-hidden="true" />
+            {{ coverUploading ? '上传中...' : '选择本地图片' }}
+          </button>
+          <input ref="coverInput" class="sr-only" type="file" accept="image/*" @change="handleCoverUpload" />
+          <input v-model="form.coverImage" type="text" placeholder="/images/cover-frontend.svg" />
+        </div>
+        <img v-if="form.coverImage" class="cover-upload-preview" :src="form.coverImage" alt="文章封面预览" />
       </label>
       <label class="full-field">
         摘要

@@ -96,3 +96,10 @@ export interface CommentInput {
   email: string;
   content: string;
 }
+
+export interface UploadedAsset {
+  key: string;
+  url: string;
+  contentType: string;
+  size: number;
+}

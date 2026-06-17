@@ -11,6 +11,7 @@ import type {
   CommentInput,
   CommentStatus,
   PageResult,
+  UploadedAsset,
 } from '@/types/blog';
 
 const TOKEN_KEY = 'personal-blog-admin-token';
@@ -85,6 +86,33 @@ async function request<T>(method: string, path: string, body?: unknown, auth = f
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch (error) {
+    throw new ApiRequestError(-1, error instanceof Error ? error.message : 'API request failed');
+  }
+
+  const responseText = await response.text();
+  const payload = (responseText ? JSON.parse(responseText) : {}) as ApiEnvelope<T> & ApiErrorEnvelope;
+  if (response.ok) return payload.data;
+
+  throw new ApiRequestError(response.status, payload.error?.message ?? `API request failed with ${response.status}`);
+}
+
+async function requestForm<T>(path: string, body: FormData, auth = true): Promise<T> {
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+  };
+  if (auth) {
+    const token = getAdminToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${apiBaseUrl()}${path}`, {
+      method: 'POST',
+      headers,
+      body,
     });
   } catch (error) {
     throw new ApiRequestError(-1, error instanceof Error ? error.message : 'API request failed');
@@ -198,6 +226,22 @@ export function deleteArticle(id: number): Promise<void> {
     () => request<void>('DELETE', `/admin/articles/${id}`, undefined, true),
     () => mock.deleteArticle(id),
   );
+}
+
+export function uploadAsset(file: File, prefix = 'uploads'): Promise<UploadedAsset> {
+  if (shouldUseMock()) {
+    return Promise.resolve({
+      key: `${prefix}/${file.name}`,
+      url: URL.createObjectURL(file),
+      contentType: file.type || 'application/octet-stream',
+      size: file.size,
+    });
+  }
+
+  const body = new FormData();
+  body.set('file', file);
+  body.set('prefix', prefix);
+  return requestForm<UploadedAsset>('/admin/assets', body, true);
 }
 
 export function createCategory(name: string, description: string): Promise<BlogCategory> {

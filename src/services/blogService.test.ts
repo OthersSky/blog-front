@@ -112,4 +112,29 @@ describe('blog API service', () => {
     await expect(listCategories()).resolves.not.toHaveLength(0);
     expect(requests).toHaveLength(0);
   });
+
+  it('uploads admin assets as multipart form data', async () => {
+    responses.push({
+      body: {
+        data: {
+          key: 'covers/cover.png',
+          url: 'https://api.test/api/assets/covers/cover.png',
+          contentType: 'image/png',
+          size: 5,
+        },
+        message: 'ok',
+      },
+    });
+    const { uploadAsset } = await loadService();
+    localStorage.setItem('personal-blog-admin-token', 'jwt-token');
+
+    const result = await uploadAsset(new File(['image'], 'cover.png', { type: 'image/png' }), 'covers');
+
+    expect(result.url).toBe('https://api.test/api/assets/covers/cover.png');
+    expect(requests[0].url).toBe('http://api.test/api/admin/assets');
+    expect(requests[0].init.method).toBe('POST');
+    expect(requests[0].init.body).toBeInstanceOf(FormData);
+    expect((requests[0].init.headers as Record<string, string>).Authorization).toBe('Bearer jwt-token');
+    expect((requests[0].init.headers as Record<string, string>)['Content-Type']).toBeUndefined();
+  });
 });
