@@ -41,6 +41,7 @@ const allPublished = computed(() => homeData.value.allPublished);
 const categories = computed(() => homeData.value.categories);
 const tags = computed(() => homeData.value.tags);
 const profile = computed(() => homeData.value.profile);
+const profileName = computed(() => profile.value?.nickname.trim() || 'blogger');
 const filteredArticles = computed(() => homeData.value.filteredArticles);
 
 async function loadHomeData(): Promise<HomeData> {
@@ -159,7 +160,7 @@ watch(
             <div class="single-card-meta">
               <p class="meta-row">{{ article.categoryName }} · {{ article.publishTime }}</p>
               <div class="metric-row">
-                <span>ID: blogger</span>
+                <span>ID: {{ profileName }}</span>
                 <span><Eye :size="15" aria-hidden="true" />阅读 {{ article.viewCount }}</span>
                 <span><MessageCircle :size="15" aria-hidden="true" />评论 {{ article.commentCount }}</span>
               </div>
@@ -177,7 +178,7 @@ watch(
     <aside class="single-right">
       <section v-if="profile" class="profile-panel compact-profile">
         <img :src="avatarImageSrc(profile.avatar)" :alt="profile.nickname" @error="useAvatarImageFallback" />
-        <strong>ID: blogger</strong>
+        <strong>ID: {{ profileName }}</strong>
         <p>{{ profile.bio }}</p>
         <dl class="profile-stats">
           <div>

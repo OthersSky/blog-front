@@ -1384,6 +1384,16 @@ textarea {
   background: var(--surface-muted);
 }
 
+.avatar-upload-preview {
+  width: 88px;
+  height: 88px;
+  margin-top: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--surface-muted);
+}
+
 .admin-form.compact {
   grid-template-columns: minmax(180px, 1fr) minmax(220px, 1.5fr) auto auto;
   align-items: end;
