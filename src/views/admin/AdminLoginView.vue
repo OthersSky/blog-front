@@ -8,7 +8,7 @@ import { useAuthStore } from '@/stores/auth';
 const router = useRouter();
 const route = useRoute();
 const auth = useAuthStore();
-const form = reactive({ username: 'admin', password: 'admin123' });
+const form = reactive({ username: 'admin', password: '' });
 const error = ref('');
 const loading = ref(false);
 

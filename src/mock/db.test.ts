@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   adminLogin,
@@ -69,7 +69,9 @@ describe('mock blog repository', () => {
   });
 
   it('stores a mock admin session after valid login', () => {
-    expect(adminLogin('admin', 'admin123')).toBe('mock-admin-token');
+    vi.stubEnv('VITE_MOCK_ADMIN_PASSWORD', 'mock-test-admin-password');
+
+    expect(adminLogin('admin', 'mock-test-admin-password')).toBe('mock-admin-token');
     expect(getAdminToken()).toBe('mock-admin-token');
   });
 

@@ -297,7 +297,9 @@ export function createComment(input: CommentInput): BlogComment {
 }
 
 export function adminLogin(username: string, password: string): string | undefined {
-  if (username === 'admin' && password === 'admin123') {
+  const mockAdminUsername = import.meta.env.VITE_MOCK_ADMIN_USERNAME || 'admin';
+  const mockAdminPassword = import.meta.env.VITE_MOCK_ADMIN_PASSWORD;
+  if (mockAdminPassword && username === mockAdminUsername && password === mockAdminPassword) {
     const token = 'mock-admin-token';
     localStorage.setItem(TOKEN_KEY, token);
     return token;

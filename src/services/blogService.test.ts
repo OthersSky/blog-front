@@ -72,7 +72,7 @@ describe('blog API service', () => {
     );
     const { adminLogin, listAdminArticles } = await loadService();
 
-    await expect(adminLogin('admin', 'admin123')).resolves.toBe('jwt-token');
+    await expect(adminLogin('admin', 'test-admin-password')).resolves.toBe('jwt-token');
     await listAdminArticles({ pageSize: 100 });
 
     expect(localStorage.getItem('personal-blog-admin-token')).toBe('jwt-token');
