@@ -1,17 +1,18 @@
 import { createRouter, createWebHistory } from 'vue-router';
 
-import AdminLayout from '@/layouts/AdminLayout.vue';
-import PublicLayout from '@/layouts/PublicLayout.vue';
 import { useAuthStore } from '@/stores/auth';
-import AdminArticlesView from '@/views/admin/AdminArticlesView.vue';
-import AdminCategoriesView from '@/views/admin/AdminCategoriesView.vue';
-import AdminCommentsView from '@/views/admin/AdminCommentsView.vue';
-import AdminDashboardView from '@/views/admin/AdminDashboardView.vue';
-import AdminLoginView from '@/views/admin/AdminLoginView.vue';
-import AdminProfileView from '@/views/admin/AdminProfileView.vue';
-import AdminTagsView from '@/views/admin/AdminTagsView.vue';
-import ArticleDetailView from '@/views/public/ArticleDetailView.vue';
-import HomeView from '@/views/public/HomeView.vue';
+
+const PublicLayout = () => import('@/layouts/PublicLayout.vue');
+const AdminLayout = () => import('@/layouts/AdminLayout.vue');
+const HomeView = () => import('@/views/public/HomeView.vue');
+const ArticleDetailView = () => import('@/views/public/ArticleDetailView.vue');
+const AdminLoginView = () => import('@/views/admin/AdminLoginView.vue');
+const AdminDashboardView = () => import('@/views/admin/AdminDashboardView.vue');
+const AdminArticlesView = () => import('@/views/admin/AdminArticlesView.vue');
+const AdminCategoriesView = () => import('@/views/admin/AdminCategoriesView.vue');
+const AdminTagsView = () => import('@/views/admin/AdminTagsView.vue');
+const AdminCommentsView = () => import('@/views/admin/AdminCommentsView.vue');
+const AdminProfileView = () => import('@/views/admin/AdminProfileView.vue');
 
 const router = createRouter({
   history: createWebHistory(),

@@ -16,6 +16,12 @@ import type {
 
 const TOKEN_KEY = 'personal-blog-admin-token';
 const DEFAULT_API_BASE_URL = 'http://localhost:8081/api';
+const PUBLIC_GET_CACHE_TTL_MS = 30_000;
+
+interface CacheEntry {
+  expiresAt: number;
+  value: unknown;
+}
 
 interface ApiEnvelope<T> {
   data: T;
@@ -38,6 +44,9 @@ class ApiRequestError extends Error {
     super(message);
   }
 }
+
+const publicGetCache = new Map<string, CacheEntry>();
+const publicGetRequests = new Map<string, Promise<unknown>>();
 
 function apiBaseUrl(): string {
   return (import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL).replace(/\/$/, '');
@@ -70,7 +79,44 @@ function articleQueryString(query: ArticleQuery = {}): string {
   });
 }
 
+function publicGetCacheKey(path: string): string {
+  return `${apiBaseUrl()}${path}`;
+}
+
+function clearPublicGetCache(): void {
+  publicGetCache.clear();
+  publicGetRequests.clear();
+}
+
 async function request<T>(method: string, path: string, body?: unknown, auth = false): Promise<T> {
+  if (method === 'GET' && !auth && !shouldUseMock()) {
+    const cacheKey = publicGetCacheKey(path);
+    const cached = publicGetCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) return cached.value as T;
+
+    const pending = publicGetRequests.get(cacheKey);
+    if (pending) return pending as Promise<T>;
+
+    const requestPromise = sendJsonRequest<T>(method, path, body, auth)
+      .then((value) => {
+        publicGetCache.set(cacheKey, {
+          expiresAt: Date.now() + PUBLIC_GET_CACHE_TTL_MS,
+          value,
+        });
+        return value;
+      })
+      .finally(() => {
+        publicGetRequests.delete(cacheKey);
+      });
+
+    publicGetRequests.set(cacheKey, requestPromise);
+    return requestPromise;
+  }
+
+  return sendJsonRequest<T>(method, path, body, auth);
+}
+
+async function sendJsonRequest<T>(method: string, path: string, body?: unknown, auth = false): Promise<T> {
   const headers: Record<string, string> = {
     Accept: 'application/json',
   };
@@ -131,6 +177,7 @@ async function withMock<T>(apiCall: () => Promise<T>, mockCall: () => T): Promis
 }
 
 export function resetMockDb(): void {
+  clearPublicGetCache();
   mock.resetMockDb();
 }
 
@@ -173,6 +220,7 @@ export function listComments(articleId?: number): Promise<BlogComment[]> {
 }
 
 export function createComment(input: CommentInput): Promise<BlogComment> {
+  clearPublicGetCache();
   return withMock(
     () => request<BlogComment>('POST', `/articles/${input.articleId}/comments`, input),
     () => mock.createComment(input),
@@ -198,6 +246,7 @@ export function getAdminToken(): string | null {
 
 export function logoutAdmin(): void {
   localStorage.removeItem(TOKEN_KEY);
+  clearPublicGetCache();
 }
 
 export function listAdminArticles(query: ArticleQuery = {}): Promise<PageResult<Article>> {
@@ -208,6 +257,7 @@ export function listAdminArticles(query: ArticleQuery = {}): Promise<PageResult<
 }
 
 export function createArticle(input: ArticleInput): Promise<Article> {
+  clearPublicGetCache();
   return withMock(
     () => request<Article>('POST', '/admin/articles', input, true),
     () => mock.createArticle(input),
@@ -215,6 +265,7 @@ export function createArticle(input: ArticleInput): Promise<Article> {
 }
 
 export function updateArticle(id: number, input: ArticleInput): Promise<Article | undefined> {
+  clearPublicGetCache();
   return withMock(
     () => request<Article>('PATCH', `/admin/articles/${id}`, input, true),
     () => mock.updateArticle(id, input),
@@ -222,6 +273,7 @@ export function updateArticle(id: number, input: ArticleInput): Promise<Article 
 }
 
 export function deleteArticle(id: number): Promise<void> {
+  clearPublicGetCache();
   return withMock(
     () => request<void>('DELETE', `/admin/articles/${id}`, undefined, true),
     () => mock.deleteArticle(id),
@@ -245,6 +297,7 @@ export function uploadAsset(file: File, prefix = 'uploads'): Promise<UploadedAss
 }
 
 export function createCategory(name: string, description: string): Promise<BlogCategory> {
+  clearPublicGetCache();
   return withMock(
     () => request<BlogCategory>('POST', '/admin/categories', { name, description }, true),
     () => mock.createCategory(name, description),
@@ -252,6 +305,7 @@ export function createCategory(name: string, description: string): Promise<BlogC
 }
 
 export function updateCategory(id: number, name: string, description: string): Promise<BlogCategory | undefined> {
+  clearPublicGetCache();
   return withMock(
     () => request<BlogCategory>('PATCH', `/admin/categories/${id}`, { name, description }, true),
     () => mock.updateCategory(id, name, description),
@@ -259,6 +313,7 @@ export function updateCategory(id: number, name: string, description: string): P
 }
 
 export async function deleteCategory(id: number): Promise<boolean> {
+  clearPublicGetCache();
   if (shouldUseMock()) return mock.deleteCategory(id);
 
   try {
@@ -271,6 +326,7 @@ export async function deleteCategory(id: number): Promise<boolean> {
 }
 
 export function createTag(name: string): Promise<BlogTag> {
+  clearPublicGetCache();
   return withMock(
     () => request<BlogTag>('POST', '/admin/tags', { name }, true),
     () => mock.createTag(name),
@@ -278,6 +334,7 @@ export function createTag(name: string): Promise<BlogTag> {
 }
 
 export function updateTag(id: number, name: string): Promise<BlogTag | undefined> {
+  clearPublicGetCache();
   return withMock(
     () => request<BlogTag>('PATCH', `/admin/tags/${id}`, { name }, true),
     () => mock.updateTag(id, name),
@@ -285,6 +342,7 @@ export function updateTag(id: number, name: string): Promise<BlogTag | undefined
 }
 
 export function deleteTag(id: number): Promise<void> {
+  clearPublicGetCache();
   return withMock(
     () => request<void>('DELETE', `/admin/tags/${id}`, undefined, true),
     () => mock.deleteTag(id),
@@ -292,6 +350,7 @@ export function deleteTag(id: number): Promise<void> {
 }
 
 export function updateCommentStatus(id: number, status: CommentStatus): Promise<BlogComment | undefined> {
+  clearPublicGetCache();
   return withMock(
     () => request<BlogComment>('PATCH', `/admin/comments/${id}/status`, { status }, true),
     () => mock.updateCommentStatus(id, status),
@@ -299,6 +358,7 @@ export function updateCommentStatus(id: number, status: CommentStatus): Promise<
 }
 
 export function deleteComment(id: number): Promise<void> {
+  clearPublicGetCache();
   return withMock(
     () => request<void>('DELETE', `/admin/comments/${id}`, undefined, true),
     () => mock.deleteComment(id),
@@ -313,6 +373,7 @@ export function getProfile(): Promise<BlogProfile> {
 }
 
 export function updateProfile(profile: BlogProfile): Promise<BlogProfile> {
+  clearPublicGetCache();
   return withMock(
     () => request<BlogProfile>('PATCH', '/admin/profile', profile, true),
     () => mock.updateProfile(profile),

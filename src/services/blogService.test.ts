@@ -106,6 +106,39 @@ describe('blog API service', () => {
     await expect(listCategories()).rejects.toThrow('connection refused');
   });
 
+  it('reuses cached public GET responses during navigation', async () => {
+    responses.push({
+      body: {
+        data: [{ id: 1, name: 'Frontend', description: '', articleCount: 2 }],
+        message: 'ok',
+      },
+    });
+    const { listCategories } = await loadService();
+
+    const first = await listCategories();
+    const second = await listCategories();
+
+    expect(first).toEqual(second);
+    expect(requests).toHaveLength(1);
+    expect(requests[0].url).toBe('http://api.test/api/categories');
+  });
+
+  it('deduplicates simultaneous public GET requests', async () => {
+    responses.push({
+      body: {
+        data: [{ id: 1, name: 'Vue', articleCount: 2 }],
+        message: 'ok',
+      },
+    });
+    const { listTags } = await loadService();
+
+    const [first, second] = await Promise.all([listTags(), listTags()]);
+
+    expect(first).toEqual(second);
+    expect(requests).toHaveLength(1);
+    expect(requests[0].url).toBe('http://api.test/api/tags');
+  });
+
   it('uses the mock repository when mock mode is enabled', async () => {
     const { listCategories } = await loadService(true);
 
