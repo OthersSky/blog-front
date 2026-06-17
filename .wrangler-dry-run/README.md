@@ -1,0 +1,1 @@
+This folder contains the built output assets for the worker "blog-front" generated at 2026-06-17T10:07:18.478Z.
