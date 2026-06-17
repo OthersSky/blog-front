@@ -139,6 +139,39 @@ describe('blog API service', () => {
     expect(requests[0].url).toBe('http://api.test/api/tags');
   });
 
+  it('loads public bootstrap data from the aggregate endpoint', async () => {
+    responses.push({
+      body: {
+        data: {
+          articles: { items: [], total: 0, page: 1, pageSize: 1000 },
+          categories: [],
+          tags: [],
+          profile: { nickname: 'blogger', avatar: '', bio: '', email: '', location: '', skills: [] },
+        },
+        message: 'ok',
+      },
+    });
+    const { getPublicBootstrap } = await loadService();
+
+    const result = await getPublicBootstrap();
+
+    expect(result.profile.nickname).toBe('blogger');
+    expect(requests).toHaveLength(1);
+    expect(requests[0].url).toBe('http://api.test/api/bootstrap');
+  });
+
+  it('builds public bootstrap data from the mock repository in mock mode', async () => {
+    const { getPublicBootstrap } = await loadService(true);
+
+    const result = await getPublicBootstrap();
+
+    expect(result.articles.items.length).toBeGreaterThan(0);
+    expect(result.categories.length).toBeGreaterThan(0);
+    expect(result.tags.length).toBeGreaterThan(0);
+    expect(result.profile.nickname).toBeTruthy();
+    expect(requests).toHaveLength(0);
+  });
+
   it('uses the mock repository when mock mode is enabled', async () => {
     const { listCategories } = await loadService(true);
 

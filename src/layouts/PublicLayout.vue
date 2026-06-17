@@ -3,11 +3,12 @@ import { BookOpen, Moon, Search, Settings, Sun } from 'lucide-vue-next';
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
-import { listArticles, listCategories, listTags } from '@/services/blogService';
+import { usePublicBootstrap } from '@/composables/usePublicBootstrap';
 import type { ArticleListItem, BlogCategory, BlogTag } from '@/types/blog';
 
 const route = useRoute();
 const router = useRouter();
+const { loadPublicBootstrap } = usePublicBootstrap();
 const keyword = ref('');
 type NavFilter = 'category' | 'tag' | 'year';
 type ThemeMode = 'light' | 'dark';
@@ -117,10 +118,10 @@ function toggleTheme() {
 }
 
 async function loadNavData() {
-  const [articleResult, categoryResult, tagResult] = await Promise.all([listArticles({ pageSize: 1000 }), listCategories(), listTags()]);
-  articles.value = articleResult.items;
-  categories.value = categoryResult;
-  tags.value = tagResult;
+  const data = await loadPublicBootstrap();
+  articles.value = data.articles.items;
+  categories.value = data.categories;
+  tags.value = data.tags;
 }
 
 onMounted(() => {

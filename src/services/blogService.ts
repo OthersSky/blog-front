@@ -11,6 +11,7 @@ import type {
   CommentInput,
   CommentStatus,
   PageResult,
+  PublicBootstrap,
   UploadedAsset,
 } from '@/types/blog';
 
@@ -186,6 +187,19 @@ export function listArticles(query: ArticleQuery = {}): Promise<PageResult<Artic
     () => request<PageResult<ArticleListItem>>('GET', `/articles${articleQueryString(query)}`),
     () => mock.listArticles(query),
   );
+}
+
+export async function getPublicBootstrap(): Promise<PublicBootstrap> {
+  if (shouldUseMock()) {
+    return {
+      articles: mock.listArticles({ pageSize: 1000 }),
+      categories: mock.listCategories(),
+      tags: mock.listTags(),
+      profile: mock.getProfile(),
+    };
+  }
+
+  return request<PublicBootstrap>('GET', '/bootstrap');
 }
 
 export function getArticle(id: number): Promise<Article | undefined> {

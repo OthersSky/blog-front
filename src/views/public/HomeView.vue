@@ -5,11 +5,12 @@ import { useRoute } from 'vue-router';
 
 import ErrorState from '@/components/ErrorState.vue';
 import { useAsyncState } from '@/composables/useAsyncState';
-import { getProfile, listArticles, listCategories, listTags } from '@/services/blogService';
+import { usePublicBootstrap } from '@/composables/usePublicBootstrap';
 import type { ArticleListItem, BlogCategory, BlogProfile, BlogTag } from '@/types/blog';
 import { articleImageSrc, avatarImageSrc, useArticleImageFallback, useAvatarImageFallback } from '@/utils/imageFallback';
 
 const route = useRoute();
+const { loadPublicBootstrap } = usePublicBootstrap();
 const selectedCategoryId = computed(() => Number(route.query.categoryId) || undefined);
 const selectedTags = computed(() => parseTagQuery(route.query.tag));
 const selectedYear = computed(() => String(route.query.year ?? ''));
@@ -43,27 +44,32 @@ const profile = computed(() => homeData.value.profile);
 const filteredArticles = computed(() => homeData.value.filteredArticles);
 
 async function loadHomeData(): Promise<HomeData> {
-  const [allArticleResult, filteredArticleResult, categoryResult, tagResult, profileResult] = await Promise.all([
-    listArticles({ pageSize: 1000 }),
-    listArticles({
-    pageSize: 1000,
-    categoryId: selectedCategoryId.value,
-    tag: selectedTags.value.length ? selectedTags.value : undefined,
-    year: selectedYear.value || undefined,
-    keyword: keyword.value || undefined,
-    }),
-    listCategories(),
-    listTags(),
-    getProfile(),
-  ]);
+  const bootstrap = await loadPublicBootstrap();
+  const allPublished = bootstrap.articles.items;
 
   return {
-    allPublished: allArticleResult.items,
-    filteredArticles: filteredArticleResult.items,
-    categories: categoryResult,
-    tags: tagResult,
-    profile: profileResult,
+    allPublished,
+    filteredArticles: filterArticles(allPublished),
+    categories: bootstrap.categories,
+    tags: bootstrap.tags,
+    profile: bootstrap.profile,
   };
+}
+
+function filterArticles(articles: ArticleListItem[]): ArticleListItem[] {
+  const categoryId = selectedCategoryId.value;
+  const tags = selectedTags.value;
+  const year = selectedYear.value;
+  const search = keyword.value.toLowerCase();
+
+  return articles.filter((article) => {
+    if (categoryId && article.categoryId !== categoryId) return false;
+    if (year && !article.publishTime.startsWith(year)) return false;
+    if (tags.length && !tags.every((tag) => article.tags.includes(tag))) return false;
+    if (!search) return true;
+
+    return [article.title, article.summary, article.categoryName, ...article.tags].some((value) => value.toLowerCase().includes(search));
+  });
 }
 
 const archiveYears = computed(() => {

@@ -103,3 +103,10 @@ export interface UploadedAsset {
   contentType: string;
   size: number;
 }
+
+export interface PublicBootstrap {
+  articles: PageResult<ArticleListItem>;
+  categories: BlogCategory[];
+  tags: BlogTag[];
+  profile: BlogProfile;
+}
