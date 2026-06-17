@@ -178,7 +178,7 @@ watch(
     <aside class="single-right">
       <section v-if="profile" class="profile-panel compact-profile">
         <img :src="avatarImageSrc(profile.avatar)" :alt="profile.nickname" @error="useAvatarImageFallback" />
-        <strong>ID: {{ profileName }}</strong>
+        <strong>{{ profileName }}</strong>
         <p>{{ profile.bio }}</p>
         <dl class="profile-stats">
           <div>
